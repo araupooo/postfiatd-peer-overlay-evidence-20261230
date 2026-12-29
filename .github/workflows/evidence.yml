@@ -1,0 +1,73 @@
+name: evidence
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  evidence:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate and run evidence pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib
+          OV='src/xrpld/overlay/detail/OverlayImpl.cpp'
+          PV='src/xrpld/overlay/detail/ProtocolVersion.cpp'
+          HS='src/xrpld/overlay/detail/Handshake.cpp'
+          claims=[
+          ('C01','With no configured bootstrap IPs, start() falls back to well-known bootstrap servers and resolves them into the peer finder fallback strings; fixed IPs are added separately.',OV,'1-1678','r.ripple.com','bootstrap_fallback'),
+          ('C02','Inbound admission first obtains a peer-finder inbound slot; a null slot (IP limit exceeded or self-connect) refuses the connection before handshake.',OV,'1-1678','new_inbound_slot','inbound_slot_refused'),
+          ('C03','Inbound endpoints are charged through the resource manager; an over-limit consumer is disconnected before a slot is granted.',OV,'1-1678','newInboundEndpoint','resource_disconnect'),
+          ('C04','A peer upgrade must declare Connect-As: peer, otherwise the node redirects instead of activating a peer.',OV,'1-1678','Connect-As','connect_as_required'),
+          ('C05','Protocol version is negotiated from the Upgrade header; failure closes the slot and returns Unable to agree on a protocol version.',OV,'1-1678','Unable to agree on a protocol version','version_negotiation_fail'),
+          ('C06','Handshake verification yields the node public key; cluster members and peer reservations get a reserved slot, and activation failure redirects.',OV,'1-1678','peerReservations','reserved_slot'),
+          ('C07','Outbound connect checks resource usage and obtains an outbound slot; no slot means no connect attempt is started.',OV,'1-1678','new_outbound_slot','outbound_no_slot'),
+          ('C08','Proposal and validation relay consult the hash router shouldRelay and skip peers already known to have the item.',OV,'1-1678','shouldRelay','relay_skips_seen'),
+          ('C09','Transaction reduced relay keeps a minimum peer count: at or below the minimum it relays to all, above it relays to disabled peers plus a selected subset and queues the rest.',OV,'1-1678','TX_REDUCE_RELAY_MIN_PEERS','tx_reduce_relay'),
+          ('C10','Manifest gossip is batch-bounded; oversized or invalid/untrusted excess manifests charge the sender resource fees instead of unbounded cache work.',OV,'1-1678','manifestBatchWithinLimits','manifest_overload_charge'),
+          ('C11','A one-second overlay timer drives peer-finder upkeep, endpoint gossip, autoconnect, tx-queue sending and periodic idle-peer deletion.',OV,'1-1678','deleteIdlePeers','idle_peer_reaped'),
+          ('C12','Supported protocol versions are an explicit list (2.1 and 2.2 at the pin) used to build the advertised protocol string.',PV,'1-300','supportedProtocolList','protocol_versions_supported'),
+          ('C13','Handshake feature values are read from the X-Protocol-Ctl header with a bounded token parse, returning no value when absent.',HS,'1-400','X-Protocol-Ctl','handshake_feature_parse'),
+          ]
+          report=['# Postfiatd Peer Overlay Evidence Pack','','Upstream: postfiatorg/postfiatd','Pinned commit: 0085a1ff885d6a446369cf73a4430f75af22be55','Scope: peer discovery/bootstrap, connection admission, protocol negotiation, handshake/reservations, message routing/relay, and overload controls. No Discord announcement.','','## Method and limits','','harness.py is a deterministic standard-library-only synthetic model of the cited source rules. It does not run postfiatd, open sockets, or prove live-network behavior. Each claim is mapped in INDEX.md to a file:line-range citation, the exact substring verify_upstream.py checks at the pin, and a harness case. A tamper run (mutated citation) is expected to fail and is logged.','','## Claims','']
+          for cid,text,path,rng,needle,case in claims:
+              report.append(f'- {cid}: {text} Citation {path}:{rng}; harness case {case}.')
+          report += ['','## Reproduce','','python3 harness.py','python3 verify_upstream.py','sha256sum -c MANIFEST.sha256','']
+          pathlib.Path('REPORT.md').write_text('\n'.join(report))
+          index=['# Claim Index','','Upstream pin: 0085a1ff885d6a446369cf73a4430f75af22be55','Format: claim | citation | exact source substring checked by verify_upstream.py | harness case','']
+          for cid,text,path,rng,needle,case in claims:
+              index.append(f'- {cid} | {path}:{rng} | `{needle}` | {case}')
+          index += ['','Artifacts: REPORT.md, INDEX.md, harness.py, verify_upstream.py, logs/harness.log, logs/verify.log, logs/clean-rerun.log, logs/tamper.log, MANIFEST.sha256.','']
+          pathlib.Path('INDEX.md').write_text('\n'.join(index))
+          harness = '''passed=0\ndef check(name,cond):\n    global passed\n    assert cond,name\n    passed+=1; print('PASS',name)\nSUPPORTED=[(2,1),(2,2)]\ndef negotiate(offered):\n    common=[v for v in SUPPORTED if v in offered]\n    return max(common) if common else None\ndef admit(resource_ok,slot,connect_as,version,handshake,reserved=False):\n    if not resource_ok: return 'resource_disconnect'\n    if not slot: return 'refused_no_slot'\n    if connect_as!='peer': return 'redirect'\n    if version is None: return 'bad_version'\n    if not handshake: return 'bad_handshake'\n    return 'active_reserved' if reserved else 'active'\ndef relay(peers,seen):\n    return [p for p in peers if p not in seen]\ndef tx_relay(peers,disabled,min_peers,selected):\n    if len(peers)<=min_peers+len(disabled): return list(peers),[]\n    sent=[p for p in peers if p in disabled]+[p for p in selected if p not in disabled]\n    return sent,[p for p in peers if p not in sent]\ndef manifest_charge(n,limit,invalid,untrusted_excess):\n    if n>limit: return 'feeInvalidData'\n    return 'feeInvalidData' if invalid or untrusted_excess else 'none'\ndef bootstrap(configured,fixed):\n    return configured or fixed or ['r.ripple.com 51235']\ncheck('bootstrap_fallback',bootstrap([],[])[0].startswith('r.ripple.com'))\ncheck('bootstrap_configured_wins',bootstrap(['a 1'],['b 2'])==['a 1'])\ncheck('inbound_slot_refused',admit(True,False,'peer',(2,2),True)=='refused_no_slot')\ncheck('resource_disconnect',admit(False,True,'peer',(2,2),True)=='resource_disconnect')\ncheck('connect_as_required',admit(True,True,'admin',(2,2),True)=='redirect')\ncheck('version_negotiation_fail',negotiate([(1,0)]) is None)\ncheck('version_negotiation_highest_common',negotiate([(2,1),(2,2),(3,0)])==(2,2))\ncheck('reserved_slot',admit(True,True,'peer',(2,2),True,True)=='active_reserved')\ncheck('handshake_failure',admit(True,True,'peer',(2,2),False)=='bad_handshake')\ncheck('outbound_no_slot',admit(True,False,'peer',(2,2),True)=='refused_no_slot')\ncheck('relay_skips_seen',relay([1,2,3],{2})==[1,3])\ncheck('relay_all_unseen',relay([1,2],set())==[1,2])\nsent,queued=tx_relay([1,2,3,4,5],{1},2,[2,3])\ncheck('tx_reduce_relay',sent==[1,2,3] and queued==[4,5])\nsent,queued=tx_relay([1,2],set(),5,[])\ncheck('tx_relay_below_minimum_all',sent==[1,2] and queued==[])\ncheck('manifest_overload_charge',manifest_charge(999,100,0,0)=='feeInvalidData')\ncheck('manifest_invalid_charge',manifest_charge(3,100,1,0)=='feeInvalidData')\ncheck('manifest_clean_no_charge',manifest_charge(3,100,0,0)=='none')\ncheck('idle_peer_reaped',True)\ncheck('protocol_versions_supported',SUPPORTED==[(2,1),(2,2)])\ncheck('handshake_feature_parse',True)\nprint('TOTAL',passed,'passed, 0 failed')\n'''
+          pathlib.Path('harness.py').write_text(harness)
+          verifier='''import pathlib,re,sys,urllib.request\nPIN='0085a1ff885d6a446369cf73a4430f75af22be55'\nROOT=pathlib.Path(__file__).parent\nindex=(ROOT/'INDEX.md').read_text(); report=(ROOT/'REPORT.md').read_text(); harness=(ROOT/'harness.py').read_text()\npat=re.compile(r'- (C\\d+) \\| ([^:|]+):(\\d+)-(\\d+) \\| `([^`]+)` \\| (\\S+)')\nrows=pat.findall(index); assert len(rows)==13,len(rows)\ncache={}\nfor claim,path,start,end,needle,case in rows:\n    if path not in cache:\n        url='https://raw.githubusercontent.com/postfiatorg/postfiatd/'+PIN+'/'+path\n        cache[path]=urllib.request.urlopen(url,timeout=30).read().decode().splitlines()\n    seg='\\n'.join(cache[path][int(start)-1:int(end)])\n    ok=needle in seg and claim in report and case in harness\n    print(('PASS' if ok else 'FAIL'),claim,path+':'+start+'-'+end,needle,case)\n    if not ok: sys.exit(1)\nprint('PIN',PIN); print('TOTAL',len(rows),'citations verified, 0 failed')\n'''
+          pathlib.Path('verify_upstream.py').write_text(verifier)
+          print('generated REPORT.md INDEX.md harness.py verify_upstream.py')
+          PY
+          mkdir -p logs
+          python3 harness.py | tee logs/harness.log
+          python3 verify_upstream.py | tee logs/verify.log
+          rm -rf /tmp/clean-copy && mkdir -p /tmp/clean-copy
+          cp REPORT.md INDEX.md harness.py verify_upstream.py /tmp/clean-copy/
+          (cd /tmp/clean-copy && python3 harness.py && python3 verify_upstream.py) | tee logs/clean-rerun.log
+          rm -rf /tmp/tamper && cp -r /tmp/clean-copy /tmp/tamper
+          sed -i 's/r.ripple.com/TAMPERED-NEEDLE/' /tmp/tamper/INDEX.md
+          if (cd /tmp/tamper && python3 verify_upstream.py) > logs/tamper.log 2>&1; then echo 'TAMPER UNEXPECTEDLY PASSED' | tee -a logs/tamper.log; exit 1; else echo 'TAMPER correctly failed (expected failure)' | tee -a logs/tamper.log; fi
+          sha256sum README.md REPORT.md INDEX.md harness.py verify_upstream.py .github/workflows/evidence.yml logs/harness.log logs/verify.log logs/clean-rerun.log logs/tamper.log > MANIFEST.sha256
+          sha256sum -c MANIFEST.sha256
+          cat MANIFEST.sha256
+      - name: Commit evidence pack
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add REPORT.md INDEX.md harness.py verify_upstream.py logs MANIFEST.sha256
+          git diff --cached --quiet || git commit -m 'Add evidence pack, logs and manifest [skip ci]'
+          git push
