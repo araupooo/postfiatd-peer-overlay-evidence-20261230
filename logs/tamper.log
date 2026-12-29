@@ -1,0 +1,2 @@
+FAIL C01 src/xrpld/overlay/detail/OverlayImpl.cpp:1-1678 TAMPERED-NEEDLE bootstrap_fallback
+TAMPER correctly failed (expected failure)

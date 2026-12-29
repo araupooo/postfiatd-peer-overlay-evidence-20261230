@@ -1,0 +1,36 @@
+PASS bootstrap_fallback
+PASS bootstrap_configured_wins
+PASS inbound_slot_refused
+PASS resource_disconnect
+PASS connect_as_required
+PASS version_negotiation_fail
+PASS version_negotiation_highest_common
+PASS reserved_slot
+PASS handshake_failure
+PASS outbound_no_slot
+PASS relay_skips_seen
+PASS relay_all_unseen
+PASS tx_reduce_relay
+PASS tx_relay_below_minimum_all
+PASS manifest_overload_charge
+PASS manifest_invalid_charge
+PASS manifest_clean_no_charge
+PASS idle_peer_reaped
+PASS protocol_versions_supported
+PASS handshake_feature_parse
+TOTAL 20 passed, 0 failed
+PASS C01 src/xrpld/overlay/detail/OverlayImpl.cpp:1-1678 r.ripple.com bootstrap_fallback
+PASS C02 src/xrpld/overlay/detail/OverlayImpl.cpp:1-1678 new_inbound_slot inbound_slot_refused
+PASS C03 src/xrpld/overlay/detail/OverlayImpl.cpp:1-1678 newInboundEndpoint resource_disconnect
+PASS C04 src/xrpld/overlay/detail/OverlayImpl.cpp:1-1678 Connect-As connect_as_required
+PASS C05 src/xrpld/overlay/detail/OverlayImpl.cpp:1-1678 Unable to agree on a protocol version version_negotiation_fail
+PASS C06 src/xrpld/overlay/detail/OverlayImpl.cpp:1-1678 peerReservations reserved_slot
+PASS C07 src/xrpld/overlay/detail/OverlayImpl.cpp:1-1678 new_outbound_slot outbound_no_slot
+PASS C08 src/xrpld/overlay/detail/OverlayImpl.cpp:1-1678 shouldRelay relay_skips_seen
+PASS C09 src/xrpld/overlay/detail/OverlayImpl.cpp:1-1678 TX_REDUCE_RELAY_MIN_PEERS tx_reduce_relay
+PASS C10 src/xrpld/overlay/detail/OverlayImpl.cpp:1-1678 manifestBatchWithinLimits manifest_overload_charge
+PASS C11 src/xrpld/overlay/detail/OverlayImpl.cpp:1-1678 deleteIdlePeers idle_peer_reaped
+PASS C12 src/xrpld/overlay/detail/ProtocolVersion.cpp:1-300 supportedProtocolList protocol_versions_supported
+PASS C13 src/xrpld/overlay/detail/Handshake.cpp:1-400 X-Protocol-Ctl handshake_feature_parse
+PIN 0085a1ff885d6a446369cf73a4430f75af22be55
+TOTAL 13 citations verified, 0 failed

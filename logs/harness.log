@@ -1,0 +1,21 @@
+PASS bootstrap_fallback
+PASS bootstrap_configured_wins
+PASS inbound_slot_refused
+PASS resource_disconnect
+PASS connect_as_required
+PASS version_negotiation_fail
+PASS version_negotiation_highest_common
+PASS reserved_slot
+PASS handshake_failure
+PASS outbound_no_slot
+PASS relay_skips_seen
+PASS relay_all_unseen
+PASS tx_reduce_relay
+PASS tx_relay_below_minimum_all
+PASS manifest_overload_charge
+PASS manifest_invalid_charge
+PASS manifest_clean_no_charge
+PASS idle_peer_reaped
+PASS protocol_versions_supported
+PASS handshake_feature_parse
+TOTAL 20 passed, 0 failed
